@@ -1,224 +1,389 @@
 {% extends "base.html" %}
+{% block title %}Configuración{% endblock %}
+{% block page_title %}Configuración{% endblock %}
+{% block page_sub %}Inventario de vehículos, tarifas por categoría y usuarios del sistema.{% endblock %}
 
 {% block content %}
-<h3 class="mb-4">Configuraciones del Sistema</h3>
+{% set estados = {
+    'DISPONIBLE': ('chip-success', 'Disponible'),
+    'RENTADO': ('chip-primary', 'Rentado'),
+    'GUARDADO': ('chip-warning', 'Guardado'),
+    'FUERA_DE_SERVICIO': ('chip-muted', 'Fuera de servicio'),
+    'DADO_DE_BAJA': ('chip-danger', 'Dado de baja'),
+} %}
 
-<div class="row">
-    <!-- Formulario: Categorías -->
-    <div class="col-md-5 mb-4">
-        <div class="card shadow-sm">
-            <div class="card-header bg-secondary text-white">
-                <h5 class="mb-0">Añadir Categoría</h5>
+{% macro csrf() %}<input type="hidden" name="_csrf" value="{{ csrf_token() }}">{% endmacro %}
+
+<ul class="nav nav-tabs-clean mb-3" role="tablist">
+    <li class="nav-item"><button class="nav-link {{ 'active' if pestana == 'articulos' }}" data-bs-toggle="tab" data-bs-target="#tabArticulos" type="button"><i class="bi bi-bicycle me-1"></i>Artículos <span class="text-secondary fw-normal">{{ articulos|length }}</span></button></li>
+    <li class="nav-item"><button class="nav-link {{ 'active' if pestana == 'categorias' }}" data-bs-toggle="tab" data-bs-target="#tabCategorias" type="button"><i class="bi bi-tags me-1"></i>Categorías y tarifas <span class="text-secondary fw-normal">{{ categorias|length }}</span></button></li>
+    <li class="nav-item"><button class="nav-link {{ 'active' if pestana == 'usuarios' }}" data-bs-toggle="tab" data-bs-target="#tabUsuarios" type="button"><i class="bi bi-people me-1"></i>Usuarios <span class="text-secondary fw-normal">{{ usuarios|length }}</span></button></li>
+    <li class="nav-item"><button class="nav-link {{ 'active' if pestana == 'bateria' }}" data-bs-toggle="tab" data-bs-target="#tabBateria" type="button"><i class="bi bi-battery-half me-1"></i>Historial de batería</button></li>
+</ul>
+
+<div class="tab-content">
+    <!-- ── Artículos ──────────────────────────────────────────────────────── -->
+    <div class="tab-pane fade {{ 'show active' if pestana == 'articulos' }}" id="tabArticulos">
+        <div class="panel">
+            <div class="panel-head flex-wrap">
+                <div class="search-box" style="max-width:320px">
+                    <i class="bi bi-search"></i>
+                    <input type="text" class="form-control" style="height:40px" placeholder="Buscar artículo o categoría" data-filtrar="#tablaArticulos">
+                </div>
+                <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#modalNuevoArticulo" {{ 'disabled' if not categorias }}>
+                    <i class="bi bi-plus-lg me-1"></i>Nuevo artículo
+                </button>
             </div>
-            <div class="card-body">
-                <form method="POST">
-                    <input type="hidden" name="accion" value="crear_categoria">
-                    <div class="mb-3">
-                        <label class="form-label">Nombre de Categoría:</label>
-                        <input type="text" name="nombre" class="form-control" required placeholder="Ej: Bicicletas, Scooters">
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label">Costo por Minuto ($):</label>
-                        <input type="number" step="0.10" name="costo_minuto" class="form-control" required placeholder="Ej: 2.50">
-                    </div>
-                    <button class="btn btn-primary w-100">Guardar Categoría</button>
-                </form>
+            {% if not categorias %}
+            <div class="alert alert-info m-3 mb-0"><i class="bi bi-info-circle me-1"></i>Primero crea una categoría con su tarifa en la pestaña <b>Categorías y tarifas</b>.</div>
+            {% endif %}
+            <div class="table-responsive">
+                <table class="table table-clean" id="tablaArticulos">
+                    <thead>
+                        <tr><th>Artículo</th><th>Categoría</th><th>Tarifa</th><th>Batería</th><th>Estado</th><th class="text-end">Acciones</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for art in articulos %}
+                        <tr>
+                            <td class="fw-bold">{{ art.numero_articulo }}</td>
+                            <td>{{ art.categoria_nombre }}</td>
+                            <td class="num">${{ '%.2f'|format(art.costo_por_minuto) }}<span class="text-secondary">/min</span></td>
+                            <td>
+                                {% if art.aplica_bateria %}
+                                    {% set b = art.minutos_bateria_restante or 0 %}
+                                    <span class="battery {{ 'low' if b < art.minutos_bateria_minima else ('mid' if b < 40 else '') }}">
+                                        <span class="battery-bar"><span style="width:{{ [100, (b / 120 * 100)|round|int]|min }}%"></span></span>{{ b }} min
+                                    </span>
+                                {% else %}
+                                    <span class="text-secondary small">No aplica</span>
+                                {% endif %}
+                            </td>
+                            <td><span class="chip {{ estados[art.estado][0] }}">{{ estados[art.estado][1] }}</span></td>
+                            <td class="text-end text-nowrap">
+                                {% if art.estado == 'RENTADO' %}
+                                    <span class="small text-secondary">En renta</span>
+                                {% else %}
+                                <button type="button" class="btn btn-sm btn-soft" title="Editar"
+                                        data-editar-articulo='{{ {"id": art.id, "numero": art.numero_articulo, "categoria": art.categoria_id, "bateria": art.aplica_bateria == 1, "minutos": art.minutos_bateria_restante or 0, "estado": art.estado}|tojson }}'>
+                                    <i class="bi bi-pencil"></i>
+                                </button>
+                                {% if art.estado == 'DISPONIBLE' %}
+                                <form method="POST" class="d-inline">
+                                    {{ csrf() }}<input type="hidden" name="accion" value="cambiar_estado"><input type="hidden" name="articulo_id" value="{{ art.id }}"><input type="hidden" name="nuevo_estado" value="FUERA_DE_SERVICIO">
+                                    <button class="btn btn-sm btn-soft" title="Poner fuera de servicio"><i class="bi bi-wrench"></i></button>
+                                </form>
+                                {% elif art.estado in ['FUERA_DE_SERVICIO', 'DADO_DE_BAJA'] %}
+                                <form method="POST" class="d-inline">
+                                    {{ csrf() }}<input type="hidden" name="accion" value="cambiar_estado"><input type="hidden" name="articulo_id" value="{{ art.id }}"><input type="hidden" name="nuevo_estado" value="DISPONIBLE">
+                                    <button class="btn btn-sm btn-soft text-success" title="Reactivar"><i class="bi bi-arrow-counterclockwise"></i></button>
+                                </form>
+                                {% endif %}
+                                {% if art.estado != 'DADO_DE_BAJA' %}
+                                <form method="POST" class="d-inline" data-confirm="¿Seguro que deseas dar de baja el artículo {{ art.numero_articulo }}?">
+                                    {{ csrf() }}<input type="hidden" name="accion" value="cambiar_estado"><input type="hidden" name="articulo_id" value="{{ art.id }}"><input type="hidden" name="nuevo_estado" value="DADO_DE_BAJA">
+                                    <button class="btn btn-sm btn-soft text-danger" title="Dar de baja"><i class="bi bi-trash3"></i></button>
+                                </form>
+                                {% endif %}
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="6"><div class="empty-state"><i class="bi bi-bicycle"></i><h3>Aún no hay artículos</h3><p class="mb-0">Registra tu primer vehículo con el botón «Nuevo artículo».</p></div></td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
             </div>
         </div>
     </div>
 
-    <!-- Formulario: Artículos -->
-    <div class="col-md-7 mb-4">
-        <div class="card shadow-sm">
-            <div class="card-header bg-secondary text-white">
-                <h5 class="mb-0">Añadir Artículo</h5>
-            </div>
-            <div class="card-body">
-                <form method="POST">
-                    <input type="hidden" name="accion" value="registrar_articulo">
-                    <div class="row">
-                        <div class="col-md-6 mb-2">
-                            <label class="form-label">Número / Código:</label>
-                            <input type="text" name="numero_articulo" class="form-control" required placeholder="Ej: ART-001">
+    <!-- ── Categorías ─────────────────────────────────────────────────────── -->
+    <div class="tab-pane fade {{ 'show active' if pestana == 'categorias' }}" id="tabCategorias">
+        <div class="row g-3">
+            <div class="col-lg-4">
+                <form class="panel" method="POST">
+                    {{ csrf() }}<input type="hidden" name="accion" value="crear_categoria"><input type="hidden" name="pestana" value="categorias">
+                    <div class="panel-head"><h3>Nueva categoría</h3></div>
+                    <div class="panel-body">
+                        <div class="mb-3">
+                            <label class="form-label">Nombre</label>
+                            <input type="text" name="nombre" class="form-control" required maxlength="100" placeholder="Ej. Scooter eléctrico">
                         </div>
-                        <div class="col-md-6 mb-2">
-                            <label class="form-label">Categoría:</label>
-                            <select name="categoria_id" class="form-select" required>
-                                <option value="">Selecciona una categoría...</option>
+                        <div class="mb-3">
+                            <label class="form-label">Tarifa por minuto</label>
+                            <div class="input-group"><span class="input-group-text">$</span><input type="number" step="0.01" min="0.01" name="costo_minuto" class="form-control" required placeholder="2.50"></div>
+                        </div>
+                        <button class="btn btn-primary w-100"><i class="bi bi-plus-lg me-1"></i>Crear categoría</button>
+                    </div>
+                </form>
+            </div>
+            <div class="col-lg-8">
+                <div class="panel">
+                    <div class="table-responsive">
+                        <table class="table table-clean">
+                            <thead><tr><th>Categoría</th><th>Tarifa por minuto</th><th>Por 30 min</th><th>Artículos</th><th class="text-end"></th></tr></thead>
+                            <tbody>
                                 {% for c in categorias %}
-                                    <option value="{{ c.id }}">{{ c.nombre }} (${{ c.costo_por_minuto }}/min)</option>
+                                <tr>
+                                    <td class="fw-semibold">{{ c.nombre }}</td>
+                                    <td class="num">${{ '%.2f'|format(c.costo_por_minuto) }}</td>
+                                    <td class="num text-secondary">${{ '%.2f'|format(c.costo_por_minuto * 30) }}</td>
+                                    <td>{{ c.total_articulos }}</td>
+                                    <td class="text-end">
+                                        <button type="button" class="btn btn-sm btn-soft" title="Editar"
+                                                data-editar-categoria='{{ {"id": c.id, "nombre": c.nombre, "costo": c.costo_por_minuto|float}|tojson }}'>
+                                            <i class="bi bi-pencil"></i>
+                                        </button>
+                                    </td>
+                                </tr>
+                                {% else %}
+                                <tr><td colspan="5"><div class="empty-state"><i class="bi bi-tags"></i><h3>Sin categorías</h3><p class="mb-0">Crea la primera para definir tarifas.</p></div></td></tr>
                                 {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ── Usuarios ───────────────────────────────────────────────────────── -->
+    <div class="tab-pane fade {{ 'show active' if pestana == 'usuarios' }}" id="tabUsuarios">
+        <div class="row g-3">
+            <div class="col-lg-4">
+                <form class="panel" method="POST">
+                    {{ csrf() }}<input type="hidden" name="accion" value="crear_usuario"><input type="hidden" name="pestana" value="usuarios">
+                    <div class="panel-head"><h3>Nuevo usuario</h3></div>
+                    <div class="panel-body">
+                        <div class="mb-3"><label class="form-label">Usuario</label><input type="text" name="nombre_usuario" class="form-control" required maxlength="50" autocomplete="off"></div>
+                        <div class="mb-3"><label class="form-label">Correo</label><input type="email" name="correo" class="form-control" required maxlength="150"></div>
+                        <div class="mb-3">
+                            <label class="form-label">Rol</label>
+                            <select name="rol" class="form-select">
+                                <option value="AUXILIAR">Auxiliar · rentas activas y guardados</option>
+                                <option value="ADMINISTRADOR">Administrador · acceso total</option>
                             </select>
                         </div>
+                        <div class="mb-3">
+                            <label class="form-label">Contraseña inicial</label>
+                            <input type="password" name="contrasena" class="form-control" required minlength="8" autocomplete="new-password">
+                            <div class="form-text">Mínimo 8 caracteres, una mayúscula y un número.</div>
+                        </div>
+                        <button class="btn btn-primary w-100"><i class="bi bi-person-plus me-1"></i>Crear usuario</button>
                     </div>
-                    <div class="form-check my-2">
-                        <input class="form-check-input" type="checkbox" name="aplica_bateria" id="check_bat" onchange="document.getElementById('div_bat').classList.toggle('d-none', !this.checked)">
-                        <label class="form-check-label" for="check_bat">¿Usa batería eléctrica?</label>
-                    </div>
-                    <div class="mb-3 d-none" id="div_bat">
-                        <label class="form-label">Minutos de Batería Inicial:</label>
-                        <input type="number" name="bateria_minutos" class="form-control" placeholder="Ej: 60">
-                    </div>
-                    <button class="btn btn-success w-100">Registrar Artículo</button>
                 </form>
+            </div>
+            <div class="col-lg-8">
+                <div class="panel">
+                    <div class="table-responsive">
+                        <table class="table table-clean">
+                            <thead><tr><th>Usuario</th><th>Rol</th><th>Último acceso</th><th>Estado</th><th class="text-end"></th></tr></thead>
+                            <tbody>
+                                {% for u in usuarios %}
+                                <tr>
+                                    <td>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <div class="avatar" style="width:32px;height:32px;font-size:.85rem">{{ u.nombre_usuario[:1] }}</div>
+                                            <div><div class="fw-semibold">{{ u.nombre_usuario }}</div><div class="small text-secondary">{{ u.correo }}</div></div>
+                                        </div>
+                                    </td>
+                                    <td><span class="chip chip-plain {{ 'chip-primary' if u.rol == 'ADMINISTRADOR' else 'chip-muted' }}">{{ u.rol|capitalize }}</span></td>
+                                    <td class="small text-secondary">{{ u.ultimo_acceso.strftime('%d/%m/%Y %H:%M') if u.ultimo_acceso else 'Nunca' }}</td>
+                                    <td><span class="chip {{ 'chip-success' if u.activo else 'chip-muted' }}">{{ 'Activo' if u.activo else 'Inactivo' }}</span></td>
+                                    <td class="text-end">
+                                        {% if u.id != session.get('usuario_id') %}
+                                        <form method="POST" class="d-inline">
+                                            {{ csrf() }}<input type="hidden" name="accion" value="cambiar_activo_usuario"><input type="hidden" name="pestana" value="usuarios">
+                                            <input type="hidden" name="usuario_id" value="{{ u.id }}"><input type="hidden" name="activo" value="{{ '0' if u.activo else '1' }}">
+                                            <button class="btn btn-sm btn-soft {{ 'text-danger' if u.activo }}">{{ 'Desactivar' if u.activo else 'Activar' }}</button>
+                                        </form>
+                                        {% else %}
+                                        <span class="small text-secondary">Tú</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ── Historial de batería ───────────────────────────────────────────── -->
+    <div class="tab-pane fade {{ 'show active' if pestana == 'bateria' }}" id="tabBateria">
+        <p class="text-secondary small mb-3"><i class="bi bi-info-circle me-1"></i>Cada uso en renta, carga y ajuste de batería se registra automáticamente (trigger de MySQL). Estos datos alimentarán la red neuronal de predicción de desgaste.</p>
+        {% if historial.resumen %}
+        <div class="row g-3 mb-3">
+            {% for h in historial.resumen %}
+            {% set b = h.minutos_bateria_restante or 0 %}
+            <div class="col-sm-6 col-xl-3">
+                <div class="panel kpi">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <div><div class="fw-bold fs-5">{{ h.numero_articulo }}</div><div class="small text-secondary">{{ h.categoria }}</div></div>
+                        <span class="battery {{ 'low' if b < 20 else ('mid' if b < 40 else '') }}"><span class="battery-bar"><span style="width:{{ [100, (b / 120 * 100)|round|int]|min }}%"></span></span>{{ b }} min</span>
+                    </div>
+                    <div class="d-flex gap-4 mt-3 small">
+                        <div><div class="fw-bold fs-6 num">{{ (h.cargas or 0)|int }}</div><div class="text-secondary">cargas</div></div>
+                        <div><div class="fw-bold fs-6 num">{{ (h.minutos_uso or 0)|int }}</div><div class="text-secondary">min de uso</div></div>
+                        <div><div class="fw-bold fs-6 num">{{ h.rentas or 0 }}</div><div class="text-secondary">rentas</div></div>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+        <div class="panel">
+            <div class="panel-head"><h3>Bitácora de eventos</h3><span class="small text-secondary">Últimos {{ historial.eventos|length }}</span></div>
+            <div class="table-responsive">
+                <table class="table table-clean">
+                    <thead><tr><th>Fecha</th><th>Artículo</th><th>Evento</th><th class="text-end">Antes</th><th class="text-end">Después</th><th class="text-end">Cambio</th><th>Renta</th></tr></thead>
+                    <tbody>
+                        {% set tipos = {'ALTA': 'chip-muted', 'USO': 'chip-primary', 'CARGA': 'chip-success', 'AJUSTE': 'chip-warning'} %}
+                        {% for e in historial.eventos %}
+                        <tr>
+                            <td class="small num text-nowrap">{{ e.fecha_hora.strftime('%d/%m/%Y %H:%M') }}</td>
+                            <td class="fw-bold">{{ e.numero_articulo }}</td>
+                            <td><span class="chip chip-plain {{ tipos[e.tipo] }}">{{ e.tipo|capitalize }}</span></td>
+                            <td class="text-end num text-secondary">{{ e.minutos_antes if e.minutos_antes is not none else '—' }}</td>
+                            <td class="text-end num">{{ e.minutos_despues if e.minutos_despues is not none else '—' }}</td>
+                            <td class="text-end num fw-semibold {{ 'text-danger' if e.diferencia < 0 else ('text-success' if e.diferencia > 0 else '') }}">{{ '%+d'|format(e.diferencia) if e.diferencia else '0' }}</td>
+                            <td class="small text-secondary">{{ '#' ~ e.renta_detalle_id if e.renta_detalle_id else '' }}</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="7"><div class="empty-state"><i class="bi bi-battery"></i><h3>Sin registros todavía</h3><p class="mb-0">Se llenará con cada renta y carga de vehículos eléctricos.</p></div></td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
             </div>
         </div>
     </div>
 </div>
 
-<!-- Tabla: Artículos Registrados -->
-<div class="card shadow-sm mt-2 mb-5">
-    <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
-        <h5 class="mb-0">Inventario de Artículos Registrados</h5>
-        <span class="badge bg-light text-dark">Total: {{ articulos|length }}</span>
-    </div>
-    <div class="card-body p-0">
-        <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="table-light">
-                    <tr>
-                        <th># Artículo</th>
-                        <th>Categoría</th>
-                        <th>Costo/Min</th>
-                        <th>Batería</th>
-                        <th>Estado</th>
-                        <th class="text-center">Acciones</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for art in articulos %}
-                    <tr>
-                        <td><strong>{{ art.numero_articulo }}</strong></td>
-                        <td>{{ art.categoria_nombre }}</td>
-                        <td>${{ art.costo_por_minuto }}</td>
-                        <td>
-                            {% if art.aplica_bateria %}
-                                <span class="badge bg-info text-dark">{{ art.minutos_bateria_restante }} min</span>
-                            {% else %}
-                                <span class="badge bg-light text-secondary border">No aplica</span>
-                            {% endif %}
-                        </td>
-                        <td>
-                            {% if art.estado == 'DISPONIBLE' %}
-                                <span class="badge bg-success">DISPONIBLE</span>
-                            {% elif art.estado == 'RENTADO' %}
-                                <span class="badge bg-primary">RENTADO</span>
-                            {% elif art.estado == 'GUARDADO' %}
-                                <span class="badge bg-warning text-dark">GUARDADO</span>
-                            {% elif art.estado == 'FUERA_DE_SERVICIO' %}
-                                <span class="badge bg-secondary">FUERA DE SERVICIO</span>
-                            {% elif art.estado == 'DADO_DE_BAJA' %}
-                                <span class="badge bg-danger">DADO DE BAJA</span>
-                            {% endif %}
-                        </td>
-                        <td class="text-center">
-                            <button type="button" class="btn btn-outline-primary btn-sm me-1" 
-                                    onclick="abrirModalEditar({{ art.id }}, '{{ art.numero_articulo }}', {{ art.categoria_id }}, {{ 'true' if art.aplica_bateria else 'false' }}, {{ art.minutos_bateria_restante or 0 }}, '{{ art.estado }}')">
-                                Editar
-                            </button>
-
-                            {% if art.estado != 'DADO_DE_BAJA' %}
-                                <form method="POST" class="d-inline">
-                                    <input type="hidden" name="accion" value="cambiar_estado">
-                                    <input type="hidden" name="articulo_id" value="{{ art.id }}">
-                                    <input type="hidden" name="nuevo_estado" value="DADO_DE_BAJA">
-                                    <button class="btn btn-outline-danger btn-sm" onclick="return confirm('¿Seguro que deseas dar de baja este artículo?')">Dar de Baja</button>
-                                </form>
-                            {% endif %}
-
-                            {% if art.estado == 'DISPONIBLE' %}
-                                <form method="POST" class="d-inline">
-                                    <input type="hidden" name="accion" value="cambiar_estado">
-                                    <input type="hidden" name="articulo_id" value="{{ art.id }}">
-                                    <input type="hidden" name="nuevo_estado" value="FUERA_DE_SERVICIO">
-                                    <button class="btn btn-outline-secondary btn-sm">Fuera de Servicio</button>
-                                </form>
-                            {% elif art.estado in ['FUERA_DE_SERVICIO', 'DADO_DE_BAJA'] %}
-                                <form method="POST" class="d-inline">
-                                    <input type="hidden" name="accion" value="cambiar_estado">
-                                    <input type="hidden" name="articulo_id" value="{{ art.id }}">
-                                    <input type="hidden" name="nuevo_estado" value="DISPONIBLE">
-                                    <button class="btn btn-outline-success btn-sm">Reactivar</button>
-                                </form>
-                            {% endif %}
-                        </td>
-                    </tr>
-                    {% else %}
-                    <tr>
-                        <td colspan="6" class="text-center text-muted py-4">No hay artículos dados de alta aún.</td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
+<!-- Nuevo artículo -->
+<div class="modal fade" id="modalNuevoArticulo" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content" method="POST">
+            {{ csrf() }}<input type="hidden" name="accion" value="registrar_articulo">
+            <div class="modal-header"><h5 class="modal-title fw-bold">Nuevo artículo</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+            <div class="modal-body">
+                <div class="row g-3">
+                    <div class="col-sm-5">
+                        <label class="form-label">Número / código</label>
+                        <input type="text" name="numero_articulo" class="form-control" required maxlength="50" placeholder="Ej. 051">
+                    </div>
+                    <div class="col-sm-7">
+                        <label class="form-label">Categoría</label>
+                        <select name="categoria_id" class="form-select" required>
+                            {% for c in categorias %}<option value="{{ c.id }}">{{ c.nombre }} (${{ '%.2f'|format(c.costo_por_minuto) }}/min)</option>{% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <div class="form-check form-switch my-3">
+                    <input class="form-check-input" type="checkbox" role="switch" name="aplica_bateria" id="nuevoBat" data-toggle-bateria="#nuevoBatDiv">
+                    <label class="form-check-label" for="nuevoBat">Es eléctrico (usa batería)</label>
+                </div>
+                <div class="d-none" id="nuevoBatDiv">
+                    <label class="form-label">Minutos de batería con la carga actual</label>
+                    <input type="number" name="bateria_minutos" class="form-control" min="0" placeholder="Ej. 120">
+                </div>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-soft" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-primary">Registrar</button></div>
+        </form>
     </div>
 </div>
 
-<!-- Modal Editar -->
+<!-- Editar artículo -->
 <div class="modal fade" id="modalEditar" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog">
-        <div class="modal-content">
-            <form method="POST">
-                <input type="hidden" name="accion" value="editar_articulo">
-                <input type="hidden" id="edit_articulo_id" name="articulo_id">
-                <div class="modal-header bg-primary text-white">
-                    <h5 class="modal-title">Editar Artículo: <span id="modal_num_art"></span></h5>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content" method="POST">
+            {{ csrf() }}<input type="hidden" name="accion" value="editar_articulo">
+            <input type="hidden" id="edit_articulo_id" name="articulo_id">
+            <div class="modal-header"><h5 class="modal-title fw-bold">Editar artículo <span id="modal_num_art" class="text-primary"></span></h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label">Categoría</label>
+                    <select name="categoria_id" id="edit_categoria_id" class="form-select" required>
+                        {% for c in categorias %}<option value="{{ c.id }}">{{ c.nombre }} (${{ '%.2f'|format(c.costo_por_minuto) }}/min)</option>{% endfor %}
+                    </select>
                 </div>
-                <div class="modal-body">
-                    <div class="mb-3">
-                        <label class="form-label">Categoría:</label>
-                        <select name="categoria_id" id="edit_categoria_id" class="form-select" required>
-                            {% for c in categorias %}
-                                <option value="{{ c.id }}">{{ c.nombre }} (${{ c.costo_por_minuto }}/min)</option>
-                            {% endfor %}
-                        </select>
-                    </div>
-                    <div class="form-check mb-3">
-                        <input class="form-check-input" type="checkbox" name="aplica_bateria" id="edit_aplica_bateria" onchange="document.getElementById('edit_div_bat').classList.toggle('d-none', !this.checked)">
-                        <label class="form-check-label" for="edit_aplica_bateria">¿Aplica batería?</label>
-                    </div>
-                    <div class="mb-3" id="edit_div_bat">
-                        <label class="form-label">Minutos de Batería Restante:</label>
-                        <input type="number" name="bateria_minutos" id="edit_bateria_minutos" class="form-control">
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label">Estado:</label>
-                        <select name="estado" id="edit_estado" class="form-select" required>
-                            <option value="DISPONIBLE">DISPONIBLE</option>
-                            <option value="GUARDADO">GUARDADO</option>
-                            <option value="FUERA_DE_SERVICIO">FUERA DE SERVICIO</option>
-                            <option value="DADO_DE_BAJA">DADO DE BAJA</option>
-                        </select>
-                    </div>
+                <div class="form-check form-switch mb-3">
+                    <input class="form-check-input" type="checkbox" role="switch" name="aplica_bateria" id="edit_aplica_bateria" data-toggle-bateria="#edit_div_bat">
+                    <label class="form-check-label" for="edit_aplica_bateria">Es eléctrico (usa batería)</label>
                 </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                    <button type="submit" class="btn btn-primary">Guardar Cambios</button>
+                <div class="mb-3" id="edit_div_bat">
+                    <label class="form-label">Minutos de batería restantes</label>
+                    <input type="number" name="bateria_minutos" id="edit_bateria_minutos" class="form-control" min="0">
                 </div>
-            </form>
-        </div>
+                <div>
+                    <label class="form-label">Estado</label>
+                    <select name="estado" id="edit_estado" class="form-select" required>
+                        <option value="DISPONIBLE">Disponible</option>
+                        <option value="GUARDADO">Guardado</option>
+                        <option value="FUERA_DE_SERVICIO">Fuera de servicio</option>
+                        <option value="DADO_DE_BAJA">Dado de baja</option>
+                    </select>
+                </div>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-soft" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-primary">Guardar cambios</button></div>
+        </form>
     </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-<script>
-function abrirModalEditar(id, numArt, catId, aplicaBat, batMin, estado) {
-    document.getElementById('edit_articulo_id').value = id;
-    document.getElementById('modal_num_art').innerText = numArt;
-    document.getElementById('edit_categoria_id').value = catId;
-    
-    const checkBat = document.getElementById('edit_aplica_bateria');
-    checkBat.checked = aplicaBat;
-    
-    const divBat = document.getElementById('edit_div_bat');
-    divBat.classList.toggle('d-none', !aplicaBat);
-    document.getElementById('edit_bateria_minutos').value = batMin;
-    
-    document.getElementById('edit_estado').value = estado;
+<!-- Editar categoría -->
+<div class="modal fade" id="modalCategoria" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" style="max-width:420px">
+        <form class="modal-content" method="POST">
+            {{ csrf() }}<input type="hidden" name="accion" value="editar_categoria"><input type="hidden" name="pestana" value="categorias">
+            <input type="hidden" name="categoria_id" id="cat_id">
+            <div class="modal-header"><h5 class="modal-title fw-bold">Editar categoría</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+            <div class="modal-body">
+                <div class="mb-3"><label class="form-label">Nombre</label><input type="text" name="nombre" id="cat_nombre" class="form-control" required maxlength="100"></div>
+                <label class="form-label">Tarifa por minuto</label>
+                <div class="input-group"><span class="input-group-text">$</span><input type="number" step="0.01" min="0.01" name="costo_minuto" id="cat_costo" class="form-control" required></div>
+                <div class="form-text">El cambio aplica a las rentas nuevas; las que están en curso conservan lo que ya se cobró.</div>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-soft" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-primary">Guardar</button></div>
+        </form>
+    </div>
+</div>
+{% endblock %}
 
-    const modal = new bootstrap.Modal(document.getElementById('modalEditar'));
-    modal.show();
-}
+{% block scripts %}
+<script>
+// Mostrar/ocultar el campo de batería según el interruptor
+document.querySelectorAll('[data-toggle-bateria]').forEach(chk => {
+    const objetivo = document.querySelector(chk.dataset.toggleBateria);
+    chk.addEventListener('change', () => objetivo.classList.toggle('d-none', !chk.checked));
+});
+
+document.querySelectorAll('[data-editar-articulo]').forEach(btn => btn.addEventListener('click', () => {
+    const a = JSON.parse(btn.dataset.editarArticulo);
+    document.getElementById('edit_articulo_id').value = a.id;
+    document.getElementById('modal_num_art').textContent = a.numero;
+    document.getElementById('edit_categoria_id').value = a.categoria;
+    document.getElementById('edit_aplica_bateria').checked = a.bateria;
+    document.getElementById('edit_div_bat').classList.toggle('d-none', !a.bateria);
+    document.getElementById('edit_bateria_minutos').value = a.minutos;
+    document.getElementById('edit_estado').value = a.estado;
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalEditar')).show();
+}));
+
+document.querySelectorAll('[data-editar-categoria]').forEach(btn => btn.addEventListener('click', () => {
+    const c = JSON.parse(btn.dataset.editarCategoria);
+    document.getElementById('cat_id').value = c.id;
+    document.getElementById('cat_nombre').value = c.nombre;
+    document.getElementById('cat_costo').value = c.costo.toFixed(2);
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalCategoria')).show();
+}));
+
+// Filtro rápido de tablas
+document.querySelectorAll('[data-filtrar]').forEach(input => {
+    const filas = document.querySelectorAll(input.dataset.filtrar + ' tbody tr');
+    input.addEventListener('input', () => {
+        const q = input.value.trim().toLowerCase();
+        filas.forEach(f => { f.hidden = q && !f.textContent.toLowerCase().includes(q); });
+    });
+});
 </script>
 {% endblock %}

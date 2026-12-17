@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}Corte de caja{% endblock %}
+{% block page_title %}Corte de caja{% endblock %}
+{% block page_sub %}Resumen del {{ r.dia.strftime('%d/%m/%Y') }}{{ ' · hoy' if r.dia == hoy }}{% endblock %}
+{% block page_actions %}
+<form method="GET" class="d-flex gap-2 no-print">
+    <input type="date" name="fecha" value="{{ r.dia.isoformat() }}" max="{{ hoy.isoformat() }}" class="form-control" onchange="this.form.submit()" aria-label="Fecha del corte">
+    <button type="button" class="btn btn-soft text-nowrap" onclick="window.print()"><i class="bi bi-printer me-1"></i>Imprimir</button>
+</form>
+{% endblock %}
+
+{% block content %}
+{% macro dinero(v) %}${{ '{:,.2f}'.format(v|float) }}{% endmacro %}
+
+<div class="row g-3 mb-3">
+    <div class="col-sm-6 col-xl-3">
+        <div class="panel kpi">
+            <div class="label"><span class="icon" style="background:var(--pr-success-soft);color:var(--pr-success)"><i class="bi bi-cash-stack"></i></span>Total cobrado</div>
+            <div class="value num">{{ dinero(r.total_cobrado) }}</div>
+            <div class="small text-secondary">Rentas {{ dinero(r.total_rentas) }} · Extensiones {{ dinero(r.total_extensiones) }}</div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="panel kpi">
+            <div class="label"><span class="icon" style="background:var(--pr-primary-soft);color:var(--pr-primary)"><i class="bi bi-receipt"></i></span>Ventas</div>
+            <div class="value num">{{ r.num_rentas }}</div>
+            <div class="small text-secondary">{{ r.articulos_rentados }} vehículos · {{ r.num_extensiones }} extensiones</div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="panel kpi">
+            <div class="label"><span class="icon" style="background:var(--pr-danger-soft);color:var(--pr-danger)"><i class="bi bi-alarm"></i></span>Cargos por retraso</div>
+            <div class="value num">{{ dinero(r.cargos_retraso) }}</div>
+            <div class="small text-secondary">{{ r.entregas_tarde }} {{ 'entrega' if r.entregas_tarde == 1 else 'entregas' }} tarde · se cobran al entregar</div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="panel kpi">
+            <div class="label"><span class="icon" style="background:var(--pr-warning-soft);color:var(--pr-warning)"><i class="bi bi-wallet2"></i></span>Esperado en caja</div>
+            <div class="value num">{{ dinero(r.total_cobrado + r.cargos_retraso) }}</div>
+            <div class="small text-secondary">{{ r.en_curso }} rentas siguen en curso ahora</div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-xl-4">
+        <div class="panel h-100">
+            <div class="panel-head"><h3>Por categoría</h3></div>
+            {% if r.por_categoria %}
+            <div class="panel-body">
+                {% set maximo = (r.por_categoria|map(attribute='importe')|map('float')|max) or 1 %}
+                {% for c in r.por_categoria %}
+                <div class="mb-3">
+                    <div class="d-flex justify-content-between small mb-1">
+                        <span class="fw-semibold">{{ c.categoria }}</span>
+                        <span class="num">{{ dinero(c.importe) }}</span>
+                    </div>
+                    <div class="progress-thin"><div style="width:{{ (c.importe|float / maximo * 100)|round(1) }}%; background:var(--pr-primary)"></div></div>
+                    <div class="small text-secondary mt-1">{{ c.rentas }} rentas · {{ c.minutos }} min</div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="empty-state"><i class="bi bi-bar-chart"></i><p class="mb-0">Sin rentas este día</p></div>
+            {% endif %}
+        </div>
+    </div>
+    <div class="col-xl-8">
+        <div class="panel h-100">
+            <div class="panel-head"><h3>Movimientos</h3><span class="small text-secondary">{{ r.transacciones|length }} cobros</span></div>
+            {% if r.transacciones %}
+            <div class="table-responsive">
+                <table class="table table-clean">
+                    <thead><tr><th>Hora</th><th>Folio</th><th>Concepto</th><th>Cajero</th><th class="text-end">Importe</th><th class="text-end">Pagó</th><th class="text-end">Cambio</th></tr></thead>
+                    <tbody>
+                        {% for t in r.transacciones %}
+                        <tr>
+                            <td class="num">{{ t.fecha_renta.strftime('%H:%M') }}</td>
+                            <td class="num text-secondary">#{{ t.id }}</td>
+                            <td>
+                                {% if t.articulos %}
+                                    <span class="chip chip-plain chip-primary me-1">Renta</span><span class="small">{{ t.numeros }}</span>
+                                {% else %}
+                                    <span class="chip chip-plain chip-warning">Extensión</span>
+                                {% endif %}
+                            </td>
+                            <td class="small">{{ t.nombre_usuario }}</td>
+                            <td class="text-end fw-semibold num">{{ dinero(t.monto_total) }}</td>
+                            <td class="text-end num text-secondary">{{ dinero(t.monto_pagado) }}</td>
+                            <td class="text-end num text-secondary">{{ dinero(t.cambio_devuelto) }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="empty-state"><i class="bi bi-receipt"></i><h3>Sin movimientos</h3><p class="mb-0">No se registraron cobros este día.</p></div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

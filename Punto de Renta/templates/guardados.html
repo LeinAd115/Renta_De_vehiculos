@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Guardados{% endblock %}
+{% block page_title %}Guardados{% endblock %}
+{% block page_sub %}Vehículos apartados por batería baja. Cuando termines de cargarlos, regístralo aquí para volver a rentarlos.{% endblock %}
+
+{% block content %}
+{% if guardados %}
+<div class="rent-grid">
+    {% for g in guardados %}
+    {% set b = g.minutos_bateria_restante or 0 %}
+    <article class="rent-card paused">
+        <div class="head">
+            <div>
+                <div class="code">{{ g.numero_articulo }}</div>
+                <div class="cat">{{ g.categoria }}</div>
+            </div>
+            <span class="chip chip-warning">Guardado</span>
+        </div>
+
+        <div>
+            <div class="countdown-label">Batería actual</div>
+            <div class="d-flex align-items-center gap-3 mt-1">
+                <div class="countdown num" style="color:var(--pr-danger)">{{ b }} <span class="fs-6 fw-semibold text-secondary">min</span></div>
+            </div>
+            <div class="small text-secondary mt-1">Mínimo para rentar: {{ g.minutos_bateria_minima }} min</div>
+        </div>
+        <div class="progress-thin"><div style="width:{{ [100, (b / 120 * 100)|round|int]|min }}%; background: var(--pr-danger)"></div></div>
+
+        <form method="POST" action="{{ url_for('recargar', articulo_id=g.id) }}" class="mt-auto">
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            <label class="form-label small mb-1">Batería después de cargar (min)</label>
+            <div class="input-group">
+                <input type="number" name="minutos_bateria" class="form-control num" min="{{ g.minutos_bateria_minima }}" value="120" required>
+                <button class="btn btn-success"><i class="bi bi-battery-charging me-1"></i>Cargado</button>
+            </div>
+        </form>
+    </article>
+    {% endfor %}
+</div>
+{% else %}
+<div class="panel empty-state">
+    <i class="bi bi-battery-full"></i>
+    <h3>No hay vehículos guardados</h3>
+    <p class="mb-0">Todos los vehículos tienen batería suficiente para rentarse.</p>
+</div>
+{% endif %}
+{% endblock %}

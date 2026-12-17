@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Error{% endblock %}
+
+{% block body %}
+<div class="min-vh-100 d-grid" style="place-items:center">
+    <div class="panel empty-state" style="max-width:440px">
+        <i class="bi bi-plug text-danger"></i>
+        <h3>Algo salió mal</h3>
+        <p>{{ mensaje }}</p>
+        <a href="{{ request.path }}" class="btn btn-primary"><i class="bi bi-arrow-clockwise me-1"></i>Reintentar</a>
+    </div>
+</div>
+{% endblock %}

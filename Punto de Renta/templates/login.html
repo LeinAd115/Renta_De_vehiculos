@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}Iniciar sesión{% endblock %}
+
+{% block body %}
+<div class="login-wrap">
+    <section class="login-hero">
+        <div class="d-flex align-items-center gap-3">
+            <div class="brand-logo"><i class="bi bi-bicycle"></i></div>
+            <div>
+                <div class="fw-bold text-white fs-5">Los Amistosos</div>
+                <div class="small" style="color:#a5b4fc">Renta de vehículos eléctricos · Lázaro Cárdenas, Mich.</div>
+            </div>
+        </div>
+
+        <div>
+            <h1 class="mb-3">Cobra, controla y entrega<br>sin perder un minuto.</h1>
+            <p class="mb-5">Todo el flujo de tu punto de renta en una sola pantalla: venta, tiempos en vivo, batería y corte de caja.</p>
+
+            <div class="hero-feature"><i class="bi bi-cart-check"></i><div><b>Venta rápida</b><span>Elige los vehículos, el tiempo y cobra con cálculo automático del cambio.</span></div></div>
+            <div class="hero-feature"><i class="bi bi-stopwatch"></i><div><b>Tiempos en vivo</b><span>Contadores por vehículo, pausas y cobro automático por retraso.</span></div></div>
+            <div class="hero-feature"><i class="bi bi-battery-half"></i><div><b>Control de batería</b><span>Los vehículos sin carga suficiente se apartan solos para cargarse.</span></div></div>
+        </div>
+
+        <div class="small" style="color:#818cf8">© {{ ahora.year }} Los Amistosos · Sistema de renta inteligente</div>
+    </section>
+
+    <section class="login-side">
+        <div class="login-box">
+            <div class="d-flex align-items-center gap-3 mb-4 d-lg-none">
+                <div class="brand-logo"><i class="bi bi-bicycle"></i></div>
+                <div><div class="fw-bold fs-5 lh-1">Los Amistosos</div><div class="small text-secondary">Renta de vehículos eléctricos · Lázaro Cárdenas, Mich.</div></div>
+            </div>
+            <h2 class="mb-1">Bienvenido</h2>
+            <p class="text-secondary mb-4">Ingresa con tu usuario para abrir la caja.</p>
+
+            <form method="POST" action="{{ url_for('vista_login') }}" id="formLogin">
+                <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                <div class="mb-3">
+                    <label class="form-label" for="usuario">Usuario</label>
+                    <div class="input-icon">
+                        <i class="bi bi-person"></i>
+                        <input type="text" id="usuario" name="usuario" class="form-control" required autofocus autocomplete="username" placeholder="Tu usuario">
+                    </div>
+                </div>
+                <div class="mb-4">
+                    <label class="form-label" for="contrasena">Contraseña</label>
+                    <div class="input-icon">
+                        <i class="bi bi-lock"></i>
+                        <input type="password" id="contrasena" name="contrasena" class="form-control" required autocomplete="current-password" placeholder="Tu contraseña">
+                        <button type="button" class="toggle-pass" aria-label="Mostrar contraseña" onclick="const i=document.getElementById('contrasena'); i.type = i.type === 'password' ? 'text' : 'password'; this.firstElementChild.className = i.type === 'password' ? 'bi bi-eye' : 'bi bi-eye-slash';"><i class="bi bi-eye"></i></button>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold" style="height:48px">
+                    Entrar <i class="bi bi-arrow-right ms-1"></i>
+                </button>
+            </form>
+
+            <div class="text-center mt-4">
+                <button class="btn btn-link btn-sm text-decoration-none" type="button" data-bs-toggle="collapse" data-bs-target="#restablecerClave">
+                    ¿Olvidaste tu contraseña?
+                </button>
+            </div>
+
+            <div class="collapse mt-2" id="restablecerClave">
+                <form method="POST" action="{{ url_for('restablecer') }}" class="p-3 rounded-3 border bg-light">
+                    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                    <p class="small text-secondary mb-3">Escribe tu usuario y el correo con el que estás registrado. Te enviaremos una contraseña temporal.</p>
+                    <input type="text" name="usuario" class="form-control form-control-sm mb-2" required placeholder="Usuario">
+                    <input type="email" name="correo" class="form-control form-control-sm mb-3" required placeholder="correo@ejemplo.com">
+                    <button type="submit" class="btn btn-dark btn-sm w-100">Enviar contraseña temporal</button>
+                </form>
+            </div>
+        </div>
+    </section>
+</div>
+{% endblock %}

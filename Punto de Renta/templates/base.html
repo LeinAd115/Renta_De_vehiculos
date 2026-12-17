@@ -2,40 +2,144 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <title>Sistema de Rentas</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <!-- Instalable como app en Android (Chrome) e iPhone (Safari › Compartir › Agregar a inicio) -->
+    <link rel="manifest" href="{{ url_for('manifest') }}">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Los Amistosos">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/apple-touch-icon.png') }}">
+    <title>{% block title %}Punto de Renta{% endblock %} · Los Amistosos</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link href="{{ url_for('static', filename='css/app.css') }}" rel="stylesheet">
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/favicon-32.png') }}">
 </head>
-<body class="bg-light">
-    {% if session.get('usuario') %}
-    <nav class="navbar navbar-expand-lg navbar-dark bg-dark mb-4">
-        <div class="container-fluid">
-            <span class="navbar-brand">Rentas Web</span>
-            <div class="navbar-nav me-auto">
-                {% if session.get('rol') == 'ADMINISTRADOR' %}
-                <a class="nav-link" href="{{ url_for('vista_punto_renta') }}">Punto de Renta</a>
-                <a class="nav-link" href="{{ url_for('vista_configuraciones') }}">Configuraciones</a>
-                {% endif %}
-                <a class="nav-link" href="{{ url_for('vista_renta_activa') }}">Renta Activa</a>
-                <a class="nav-link" href="{{ url_for('vista_guardados') }}">Guardados</a>
+<body>
+{% block body %}
+{% set endpoint = request.endpoint %}
+<div class="app-shell">
+    <aside class="sidebar">
+        <a class="brand" href="{{ url_for('vista_login') }}">
+            <div class="brand-logo"><i class="bi bi-bicycle"></i></div>
+            <div class="brand-text">
+                <div class="brand-name">Los Amistosos</div>
+                <div class="brand-sub">Punto de renta</div>
             </div>
-            <span class="navbar-text me-3">{{ session.get('usuario') }} ({{ session.get('rol') }})</span>
-            <a class="btn btn-outline-danger btn-sm" href="{{ url_for('logout') }}">Salir</a>
-        </div>
-    </nav>
-    {% endif %}
+        </a>
 
-    <div class="container">
-        {% with messages = get_flashed_messages(with_categories=true) %}
-            {% if messages %}
-                {% for category, message in messages %}
-                    <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
-                        {{ message }}
-                    </div>
-                {% endfor %}
+        <nav>
+            {% if session.get('rol') == 'ADMINISTRADOR' %}
+            <div class="nav-section">Caja</div>
+            <a class="side-link {{ 'active' if endpoint == 'vista_punto_renta' }}" href="{{ url_for('vista_punto_renta') }}">
+                <i class="bi bi-cart3"></i><span class="d-none d-lg-inline">Nueva renta</span><span class="d-lg-none">Vender</span>
+            </a>
             {% endif %}
-        {% endwith %}
+            <div class="nav-section">Operación</div>
+            <a class="side-link {{ 'active' if endpoint == 'vista_renta_activa' }}" href="{{ url_for('vista_renta_activa') }}">
+                <i class="bi bi-stopwatch"></i><span class="d-none d-lg-inline">Rentas activas</span><span class="d-lg-none">Activas</span>
+            </a>
+            <a class="side-link {{ 'active' if endpoint == 'vista_guardados' }}" href="{{ url_for('vista_guardados') }}">
+                <i class="bi bi-battery-charging"></i><span class="d-none d-lg-inline">Guardados</span><span class="d-lg-none">Guardados</span>
+            </a>
+            {% if session.get('rol') == 'ADMINISTRADOR' %}
+            <div class="nav-section">Administración</div>
+            <a class="side-link {{ 'active' if endpoint == 'vista_corte' }}" href="{{ url_for('vista_corte') }}">
+                <i class="bi bi-cash-coin"></i><span class="d-none d-lg-inline">Corte de caja</span><span class="d-lg-none">Corte</span>
+            </a>
+            <a class="side-link {{ 'active' if endpoint == 'vista_configuraciones' }}" href="{{ url_for('vista_configuraciones') }}">
+                <i class="bi bi-gear"></i><span class="d-none d-lg-inline">Configuración</span><span class="d-lg-none">Ajustes</span>
+            </a>
+            {% endif %}
+        </nav>
 
-        {% block content %}{% endblock %}
+        <div class="side-user dropup">
+            <div class="avatar">{{ session.get('usuario', '?')[:1] }}</div>
+            <div class="who flex-grow-1 min-w-0">
+                <div class="name text-truncate">{{ session.get('usuario') }}</div>
+                <div class="role">{{ session.get('rol', '')|capitalize }}</div>
+            </div>
+            <button class="btn btn-sm text-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-label="Menú de usuario">
+                <i class="bi bi-three-dots-vertical text-light"></i>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end shadow">
+                <li><button class="dropdown-item" data-bs-toggle="modal" data-bs-target="#modalContrasena"><i class="bi bi-key me-2"></i>Cambiar contraseña</button></li>
+                <li><hr class="dropdown-divider"></li>
+                <li><a class="dropdown-item text-danger" href="{{ url_for('logout') }}"><i class="bi bi-box-arrow-right me-2"></i>Cerrar sesión</a></li>
+            </ul>
+        </div>
+    </aside>
+
+    <main class="main">
+        <header class="topbar">
+            <div>
+                <h1 class="page-title">{% block page_title %}{% endblock %}</h1>
+                <p class="page-sub">{% block page_sub %}{% endblock %}</p>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                {% block page_actions %}{% endblock %}
+                <div class="clock num"><i class="bi bi-clock"></i><span id="reloj">{{ ahora.strftime('%H:%M') }}</span></div>
+            </div>
+        </header>
+        <section class="content">
+            {% block content %}{% endblock %}
+        </section>
+    </main>
+</div>
+
+<!-- Cambiar contraseña -->
+<div class="modal fade" id="modalContrasena" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content" method="POST" action="{{ url_for('cambiar_contrasena') }}">
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold">Cambiar contraseña</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label">Contraseña actual</label>
+                    <input type="password" name="actual" class="form-control" required autocomplete="current-password">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Contraseña nueva</label>
+                    <input type="password" name="nueva" class="form-control" required minlength="8" autocomplete="new-password">
+                    <div class="form-text">Mínimo 8 caracteres, con al menos una mayúscula y un número.</div>
+                </div>
+                <div>
+                    <label class="form-label">Confirmar contraseña nueva</label>
+                    <input type="password" name="confirmar" class="form-control" required minlength="8" autocomplete="new-password">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-soft" data-bs-dismiss="modal">Cancelar</button>
+                <button class="btn btn-primary">Guardar</button>
+            </div>
+        </form>
     </div>
+</div>
+{% endblock %}
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+<div class="toast-stack" id="avisos">
+    {% for category, message in messages %}
+    {% set icono = {'success': 'check-circle-fill', 'danger': 'x-octagon-fill', 'warning': 'exclamation-triangle-fill'}.get(category, 'info-circle-fill') %}
+    <div class="flash flash-{{ category }}" role="alert" data-autohide="{{ 'true' if category in ['success', 'info'] else 'false' }}">
+        <i class="bi bi-{{ icono }}"></i>
+        <div>{{ message }}</div>
+        <button type="button" class="btn-close" aria-label="Cerrar"></button>
+    </div>
+    {% endfor %}
+</div>
+{% endwith %}
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+{% block scripts %}{% endblock %}
 </body>
 </html>
